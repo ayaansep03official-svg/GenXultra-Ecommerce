@@ -33,23 +33,44 @@ footer{border-top:1px solid var(--line);padding:28px 0;color:var(--muted);font-s
 </main>
 <footer><div class="wrap foot"><span>© <span id="year"></span> GenXultra Store. All rights reserved.</span><span>Some links may be affiliate links. We may earn a commission at no extra cost to you.</span><span><a href="privacy-policy.html">Privacy Policy</a></span></div></footer>
 <div class="toast" id="toast"></div>
-<script>
-const products = [
- {id:1,name:"Wireless Earbuds",category:"Tech",price:0,emoji:"🎧",badge:"Popular",affiliateLink:"",description:"A sample listing — add your Daraz product link and price before publishing."},
- {id:2,name:"Desk Setup Light",category:"Lifestyle",price:0,emoji:"💡",badge:"Everyday",affiliateLink:"",description:"A sample listing — add your Daraz product link and price before publishing."},
- {id:3,name:"Portable Speaker",category:"Tech",price:0,emoji:"🔊",badge:"Tech pick",affiliateLink:"",description:"A sample listing — add your Daraz product link and price before publishing."},
- {id:4,name:"Everyday Backpack",category:"Accessories",price:0,emoji:"🎒",badge:"Lifestyle",affiliateLink:"",description:"A sample listing — add your Daraz product link and price before publishing."}
-];
-let activeCategory="All",saved=JSON.parse(localStorage.getItem("gx-saved")||"[]");
-const grid=document.getElementById("productGrid"),count=document.getElementById("cartCount");
-function money(v){return "৳"+Number(v||0).toLocaleString("en-BD")}
-function toast(msg){const t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2200)}
-function render(){const q=document.getElementById("searchInput").value.toLowerCase().trim();const list=products.filter(p=>(activeCategory==="All"||p.category===activeCategory)&&(p.name+" "+p.category+" "+p.description).toLowerCase().includes(q));grid.innerHTML=list.length?list.map(p=>`<article class="product"><div class="product-visual"><span class="badge">${p.badge}</span>${p.emoji}</div><div class="product-info"><small>${p.category}</small><h3>${p.name}</h3><div class="price">${p.price?money(p.price):"Price coming soon"} <em>${p.price?"· BDT":""}</em></div><div class="product-actions"><button onclick="saveProduct(${p.id})">${saved.includes(p.id)?"♥ Saved":"♡ Save"}</button><button class="buy" onclick="buyProduct(${p.id})">View on Daraz ↗</button></div></div></article>`).join(""):'<div class="empty"><b>No products found</b>Try another search or category.</div>';count.textContent=saved.length}
-function saveProduct(id){saved=saved.includes(id)?saved.filter(x=>x!==id):[...saved,id];localStorage.setItem("gx-saved",JSON.stringify(saved));render();toast(saved.includes(id)?"Added to saved list":"Removed from saved list")}
-function buyProduct(id){const p=products.find(x=>x.id===id);if(p?.affiliateLink)window.open(p.affiliateLink,"_blank","noopener,noreferrer");else toast("Daraz link not added yet — this is a demo product.")}
-document.getElementById("searchInput").addEventListener("input",render);document.getElementById("filters").addEventListener("click",e=>{const b=e.target.closest("button[data-cat]");if(!b)return;activeCategory=b.dataset.cat;document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));render()});
-document.getElementById("cartBtn").addEventListener("click",()=>toast(saved.length?saved.length+" product(s) saved on this device":"Your saved list is empty"));document.getElementById("year").textContent=new Date().getFullYear();
-const themeBtn=document.getElementById("themeBtn");if(localStorage.getItem("gx-theme")==="dark")document.documentElement.dataset.theme="dark";function updateThemeIcon(){themeBtn.textContent=document.documentElement.dataset.theme==="dark"?"☀":"☾"}updateThemeIcon();themeBtn.addEventListener("click",()=>{const dark=document.documentElement.dataset.theme!=="dark";document.documentElement.dataset.theme=dark?"dark":"light";localStorage.setItem("gx-theme",dark?"dark":"light");updateThemeIcon()});
-render();
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getDatabase, ref, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+import { firebaseConfig } from "./firebase-config.js";
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+let products = [], activeCategory = "All";
+let saved = JSON.parse(localStorage.getItem("gx-saved") || "[]");
+const grid = document.getElementById("productGrid"), count = document.getElementById("cartCount"), filters = document.getElementById("filters");
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function money(v){return "৳"+Number(v||0).toLocaleString("en-BD");}
+function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2400);}
+function icon(c){c=String(c||"").toLowerCase();if(c.includes("tech")||c.includes("elect"))return "🎧";if(c.includes("life")||c.includes("home"))return "💡";if(c.includes("fashion")||c.includes("cloth"))return "👕";if(c.includes("access"))return "🎒";return "🛍️";}
+function updateFilters(){const cats=[...new Set(products.map(p=>p.category).filter(Boolean))].sort();filters.innerHTML=["All",...cats].map(c=>'<button class="filter'+(activeCategory===c?' active':'')+'" data-cat="'+esc(c)+'">'+esc(c)+'</button>').join("");}
+function render(){
+ const q=document.getElementById("searchInput").value.toLowerCase().trim();
+ const list=products.filter(p=>(activeCategory==="All"||p.category===activeCategory)&&[p.name,p.category,p.description].join(" ").toLowerCase().includes(q));
+ grid.innerHTML=list.length?list.map(p=>{
+  const visual=p.image?'<img src="'+esc(p.image)+'" alt="'+esc(p.name)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display=\'none\'">':esc(icon(p.category));
+  return '<article class="product"><div class="product-visual">'+(p.badge?'<span class="badge">'+esc(p.badge)+'</span>':'')+visual+'</div><div class="product-info"><small>'+esc(p.category||"General")+'</small><h3>'+esc(p.name)+'</h3><div class="price">'+(Number(p.price)>0?money(p.price)+' <em>· BDT</em>':'Price coming soon')+'</div><div class="product-actions"><button data-save="'+esc(p.id)+'">'+(saved.includes(p.id)?"♥ Saved":"♡ Save")+'</button><button class="buy" data-buy="'+esc(p.id)+'">View on Daraz ↗</button></div></div></article>';
+ }).join(""):'<div class="empty"><b>'+(products.length?"No products found":"Products are coming soon")+'</b>'+(products.length?"Try another search or category.":"New products will appear here when added by the store admin.")+'</div>';
+ count.textContent=saved.length;
+}
+function saveProduct(id){saved=saved.includes(id)?saved.filter(x=>x!==id):[...saved,id];localStorage.setItem("gx-saved",JSON.stringify(saved));render();toast(saved.includes(id)?"Added to saved list":"Removed from saved list");}
+function buyProduct(id){const p=products.find(x=>x.id===id);if(p&&String(p.affiliateLink||"").startsWith("https://"))window.open(p.affiliateLink,"_blank","noopener,noreferrer");else toast("Daraz link is not available for this product yet.");}
+grid.addEventListener("click",e=>{const s=e.target.closest("[data-save]"),b=e.target.closest("[data-buy]");if(s)saveProduct(s.dataset.save);if(b)buyProduct(b.dataset.buy);});
+document.getElementById("searchInput").addEventListener("input",render);
+filters.addEventListener("click",e=>{const b=e.target.closest("button[data-cat]");if(!b)return;activeCategory=b.dataset.cat;updateFilters();render();});
+document.getElementById("cartBtn").addEventListener("click",()=>toast(saved.length?saved.length+" product(s) saved on this device":"Your saved list is empty"));
+document.getElementById("year").textContent=new Date().getFullYear();
+const themeBtn=document.getElementById("themeBtn");if(localStorage.getItem("gx-theme")==="dark")document.documentElement.dataset.theme="dark";
+function updateThemeIcon(){themeBtn.textContent=document.documentElement.dataset.theme==="dark"?"☀":"☾";}
+updateThemeIcon();themeBtn.addEventListener("click",()=>{const dark=document.documentElement.dataset.theme!=="dark";document.documentElement.dataset.theme=dark?"dark":"light";localStorage.setItem("gx-theme",dark?"dark":"light");updateThemeIcon();});
+onValue(ref(db,"products"),snapshot=>{
+ const data=snapshot.val()||{};
+ products=Object.entries(data).map(([id,value])=>({id,name:"",category:"General",price:0,badge:"",image:"",affiliateLink:"",description:"",...value})).filter(p=>p.name);
+ if(activeCategory!=="All"&&!products.some(p=>p.category===activeCategory))activeCategory="All";
+ updateFilters();render();
+},error=>{console.error("Firebase products read failed:",error);grid.innerHTML='<div class="empty"><b>Unable to load products</b>Please try again in a moment.</div>';});
 </script>
 </body></html>
