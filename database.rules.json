@@ -1,0 +1,17 @@
+{
+  "rules": {
+    "products": {
+      ".read": true,
+      ".write": "auth != null && auth.uid === 'REPLACE_WITH_YOUR_ADMIN_UID'",
+      "$productId": {
+        ".validate": "newData.hasChildren(['name', 'price', 'category', 'image', 'affiliateLink'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 90" },
+        "price": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "category": { ".validate": "newData.isString() && newData.val().length <= 30" },
+        "image": { ".validate": "newData.isString() && newData.val().matches(/^https?:\\/\\/.+/)" },
+        "affiliateLink": { ".validate": "newData.isString() && newData.val().matches(/^https?:\\/\\/.+/)" },
+        "$other": { ".validate": true }
+      }
+    }
+  }
+}
